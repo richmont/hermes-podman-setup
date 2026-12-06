@@ -995,6 +995,7 @@ instalação nova:
 | `/home/hermes/data/auth.json`, `shared/nous_auth.json` | autenticação do provider Nous | `600` |
 | `/home/hermes/data/.codex/auth.json` | login do Codex CLI | `600` |
 | `/home/hermes/data/.gemini/antigravity-cli/antigravity-oauth-token` | login do `agy` | `600` |
+| `/home/hermes/data/.config/gh/hosts.yml` | token OAuth do GitHub CLI (`gh`) | `600` |
 | `/home/hermes/data/<projeto>/.env` | credenciais do banco de cada projeto | `600` |
 
 **Ao reinstalar:**

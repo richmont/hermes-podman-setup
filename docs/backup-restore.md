@@ -216,6 +216,12 @@ Nada de segredo entra no Git. Depois de restaurar o estado, reponha:
    mínimo é `timezone` (já vem do Compose) e o provider de modelo.
 6. **CLIs** — `codex login`, login do `agy`; o token do Nous é gravado em
    `data/auth.json` e `data/shared/nous_auth.json`.
+7. **GitHub CLI** — `gh auth login`; o token fica em
+   `data/.config/gh/hosts.yml`.
+
+Nunca embuta token na URL do remote (`https://TOKEN@github.com/...`): ele fica
+em `.git/config`, que o backup carrega e que pode vazar junto com o projeto.
+Use `gh auth`/credential helper e mantenha a URL limpa.
 
 Confira permissões e o checklist completo:
 
