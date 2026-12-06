@@ -1,0 +1,18 @@
+# Nunca versionar credenciais, estado ou artefatos de backup.
+.env
+.env.*
+!.env.example
+*.env
+.my.cnf
+hermes-mariadb.conf
+auth.json
+*oauth*token*
+secrets/
+backups/
+hermes-kit/
+
+# Artefatos de backup
+*.sql
+*.sql.zst
+*.tar.zst
+*.age

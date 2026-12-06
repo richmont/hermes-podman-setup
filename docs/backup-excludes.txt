@@ -1,0 +1,49 @@
+# Exclusões do rsync para backup do estado do Hermes.
+# Uso: rsync -a --exclude-from=docs/backup-excludes.txt \
+#        /home/hermes/data/ /backup/hermes/data/
+# Caminhos relativos a /home/hermes/data (ou a /home/hermes, se ajustado).
+
+# Storage do Podman (imagens, overlays) — recriado por build/pull
+.local/share/containers/
+
+# Instalação e caches do próprio Hermes
+installs/
+cache/
+.cache/
+.m2/
+.npm/
+.java/
+apache-maven-*/
+graalvm-*/
+graalvm.tar.gz
+home/
+lsp/
+tools/
+bin/
+image_cache/
+audio_cache/
+telemetry/
+plugin-update-checks/
+.curator_backups/
+backups/
+
+# Pacotes e histórico das CLIs (recriados por login/instalação)
+.codex/packages/
+.codex/sessions/
+.codex/logs_*.sqlite*
+.codex/thread_history_*.sqlite
+.codex/cache/
+.codex/tmp/
+.codex/shell_snapshots/
+.codex/app-server-*/
+.gemini/antigravity-cli/bin/
+.gemini/antigravity-cli/conversations/
+.gemini/antigravity-cli/brain/
+.gemini/antigravity-cli/cache/
+.gemini/antigravity-cli/log/
+
+# Python/estado local e arquivos efêmeros
+.local/lib/
+.local/state/
+*.lock
+*.pid

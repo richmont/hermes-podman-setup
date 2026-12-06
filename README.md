@@ -190,6 +190,7 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    stop_grace_period: 60s
 
   hermes:
     image: localhost/hermes-opencode:2
@@ -200,7 +201,7 @@ services:
     userns_mode: "keep-id:uid=10000,gid=10000"
     user: "0:0"
     extra_hosts:
-      - "host.example.invalid:host-gateway" # nome real do host omitido
+      - "richmont.dev:host-gateway" # FQDN do próprio host
     volumes:
       - /home/hermes/data:/opt/data
       - /home/hermes/workspace:/workspace
@@ -209,7 +210,8 @@ services:
       HOME: /opt/data
       HERMES_DASHBOARD: "1"
       HERMES_DASHBOARD_HOST: "0.0.0.0"
-      GH_TOKEN: "" # valor censurado
+      GH_TOKEN: "" # vazio de propósito; ver “Credenciais e segredos”
+      HERMES_TIMEZONE: America/Belem
     ports:
       - "127.0.0.1:9119:9119"
     working_dir: /workspace
@@ -222,11 +224,17 @@ O serviço usa a imagem local `localhost/hermes-opencode:2`, expõe o dashboard
 na porta `9119` somente no endereço local do host e inicia o gateway. A
 variável `HOME: /opt/data` vale para todo o container, inclusive para comandos
 abertos com `podman exec`; sem ela, o `agy` e o `codex` não encontram as
-credenciais persistidas em `/opt/data` (veja a seção de autenticação). O
-`GH_TOKEN` foi censurado neste registro. Para o GitHub funcionar corretamente,
-o token também foi adicionado diretamente ao arquivo `config.yaml` do Hermes;
-esse arquivo fica na configuração persistida do usuário/container e seu
-conteúdo não foi informado aqui.
+credenciais persistidas em `/opt/data` (veja a seção de autenticação).
+
+- `extra_hosts` faz o FQDN do próprio host (`richmont.dev`) resolver para o
+  gateway do host dentro do container; ajuste se o domínio mudar.
+- `HERMES_TIMEZONE` fixa o fuso do Hermes já no Compose, para o setup ser
+  reproduzível sem depender do `config.yaml` (veja “Fuso horário”).
+- `stop_grace_period: 60s` no MariaDB dá tempo do InnoDB encerrar de forma
+  limpa antes do `SIGKILL` do Podman.
+- `GH_TOKEN` fica **vazio** no Compose de propósito: o token usado pelo
+  GitHub está no `config.yaml` e no `.env` do Hermes (veja “Credenciais e
+  segredos”). Não preencha valores no arquivo versionado.
 
 ## Banco de dados MariaDB
 
@@ -424,12 +432,13 @@ sudo -u hermes podman exec -it hermes-mariadb mariadb -u root -p
 
 ### Criar banco e usuário para um projeto
 
-Cada projeto em `/home/hermes/workspace` pode ter um banco e um usuário
-próprios, restritos a esse banco. As credenciais ficam no `.env` do projeto,
-com variáveis nomeadas por um prefixo. Nos exemplos abaixo, substitua
-`PROJETO` pelo prefixo do projeto, `<banco>` e `<usuario>` pelos nomes do banco
-e do usuário (letras minúsculas, números e `_`) e `<projeto>` pelo diretório
-do projeto:
+Cada projeto (em `/home/hermes/workspace` ou em `/home/hermes/data/<projeto>`,
+veja “Onde ficam os projetos”) pode ter um banco e um usuário próprios,
+restritos a esse banco. As credenciais ficam no `.env` do projeto, com
+variáveis nomeadas por um prefixo. Nos exemplos abaixo, substitua `PROJETO`
+pelo prefixo do projeto, `<banco>` e `<usuario>` pelos nomes do banco e do
+usuário (letras minúsculas, números e `_`) e `<projeto>` pelo diretório do
+projeto:
 
 | Variável | Conteúdo |
 |---|---|
@@ -523,11 +532,13 @@ executá-lo com `source`.
 
 #### 3. Executar
 
-Execute como `hermes`, nunca como `root`: o `.env` fica em `/workspace`, onde
-o agente também escreve, e o Podman rootless já roda como esse usuário.
+Execute como `hermes`, nunca como `root`: o `.env` fica no diretório do
+projeto, onde o agente também escreve, e o Podman rootless já roda como esse
+usuário. Ajuste o caminho conforme o projeto esteja em `/home/hermes/workspace`
+ou em `/home/hermes/data`:
 
 ```bash
-sudo -u hermes /etc/hermes/create-project-db.sh /home/hermes/workspace/<projeto>/.env PROJETO
+sudo -u hermes /etc/hermes/create-project-db.sh /home/hermes/data/<projeto>/.env PROJETO
 ```
 
 Saída esperada:
@@ -579,6 +590,29 @@ DROP DATABASE `<banco>`;
 DROP USER '<usuario>'@'%';
 ```
 
+## Onde ficam os projetos
+
+O Compose monta `/home/hermes/workspace` em `/workspace`, que é o diretório de
+trabalho padrão do agente. No host de referência, porém, `/home/hermes/workspace`
+estava **vazio** em 2026-12-06: os projetos em uso foram criados dentro de
+`/home/hermes/data` e aparecem no container como `/opt/data/<projeto>`:
+
+| Projeto | Caminho no host | Caminho no container | Observação |
+|---|---|---|---|
+| PeraiMotora | `/home/hermes/data/PeraiMotora` | `/opt/data/PeraiMotora` | coleta pelos jobs de cron; banco `peraimotora` no `hermes-mariadb` |
+| TesteSDB_Projeto | `/home/hermes/data/TesteSDB_Projeto` | `/opt/data/TesteSDB_Projeto` | Java/Maven; tem `compose.yaml` próprio (MariaDB 11.8.3 em `127.0.0.1:3307`, volume `testesdb-mariadb`), independente do `hermes-mariadb` |
+
+Consequências:
+
+- os caminhos de backup e de documentação são os de `/home/hermes/data`, não
+  os de `/workspace`;
+- ao criar banco para um projeto, use o diretório real dele (seção anterior);
+  o script não depende de o projeto estar em `/workspace`;
+- o banco `testesdb` dentro do `hermes-mariadb` existe, mas está **vazio**: os
+  dados do TesteSDB ficam no volume do Compose próprio do projeto;
+- se quiser padronizar em `/workspace`, mova os diretórios e ajuste os jobs de
+  cron, os scripts e os caminhos citados nos `AGENTS.md` dos projetos.
+
 ## Fuso horário
 
 O host e os containers rodam em UTC (`date` no `hermes-agent` retorna
@@ -594,24 +628,19 @@ O Hermes lê o fuso de duas fontes, nesta ordem de prioridade:
 1. variável de ambiente `HERMES_TIMEZONE`;
 2. chave `timezone` do `config.yaml` (`/home/hermes/data/config.yaml`).
 
-Hoje o valor está na chave `timezone`, aplicada em 2026-11-02 com
-`hermes config set timezone America/Belem`. Ela persiste em `/home/hermes/data`
-quando a imagem é reconstruída ou o container é recriado, mas se perde numa
-instalação nova ou numa restauração do backup seguro, que exclui o
-`config.yaml`. Para o fuso fazer parte do setup reproduzível, defina também a
-variável no `environment` do serviço `hermes` no `compose.yaml`:
+O valor está nos dois lugares desde 2026-12-06: na chave `timezone` do
+`config.yaml` (aplicada em 2026-11-02 com
+`hermes config set timezone America/Belem`) e na variável
+`HERMES_TIMEZONE: America/Belem` do serviço `hermes` no `compose.yaml`. A
+variável tem prioridade e garante o fuso numa instalação nova ou numa
+restauração em que o `config.yaml` não seja recuperado (o backup seguro o
+exclui, por conter segredos).
 
-```yaml
-    environment:
-      HOME: /opt/data
-      HERMES_TIMEZONE: America/Belem
-```
-
-Aplique validando antes, como na seção de procedimentos de correção:
+Para conferir que a variável está aplicada:
 
 ```bash
-sudo -u hermes podman-compose -f /etc/hermes/compose.yaml config
-sudo systemctl restart hermes-compose
+sudo -u hermes podman-compose -f /etc/hermes/compose.yaml config | grep -A1 HERMES_TIMEZONE
+sudo -u hermes podman exec hermes-agent sh -c 'echo $HERMES_TIMEZONE'
 ```
 
 Use sempre um nome IANA (`America/Belem`), não um deslocamento como `GMT-3`.
@@ -622,16 +651,19 @@ silenciosamente para o horário do container (UTC).
 
 As expressões de cron são interpretadas no fuso do Hermes, então `0 6 * * *`
 dispara às 06:00 de Belém. Jobs de intervalo (`every 5m`, `every 720m`) não
-dependem do fuso. Referência dos jobs com horário fixo em 2026-11-02, já
-escritos em horário local:
+dependem do fuso. Referência dos jobs em 2026-12-06 (horário já escrito em
+hora local):
 
-| Job | Expressão | Horário real |
+| Job | Expressão | Horário / observação |
 |---|---|---|
 | DeepSeek off-peak começa 01:00 | `0 1 * * 1-5` | seg–sex 01:00 |
 | DeepSeek off-peak termina 03:00 | `0 3 * * 1-5` | seg–sex 03:00 |
 | DeepSeek off-peak começa 07:00 | `0 7 * * 1-5` | seg–sex 07:00 |
 | DeepSeek off-peak termina 22:00 | `0 22 * * 0-4` | dom–qui 22:00 |
+| PeraiMotora catálogo de paradas | `30 4 * * *` | todo dia 04:30 |
 | PeraiMotora relatório favoritas | `0 6 * * *` | todo dia 06:00 |
+| PeraiMotora forecast collector | `every 5m` | intervalo, independe do fuso |
+| Refresh official LLM token prices | `every 720m` | intervalo, **desabilitado** |
 
 Numa instalação nova sem o fuso configurado, o Hermes usa UTC e essas
 expressões disparam 3 horas mais cedo. Configure o fuso **antes** de recriar
@@ -806,9 +838,9 @@ houver, como corrigir. Os resultados de referência são da validação de
   ```
 
   Esperado: `hermes@%`, `hermes` e `11.8.x-MariaDB` (referência:
-  `11.8.9-MariaDB-ubu2404`). Em caso de `Access denied`, compare a senha do
-  `.my.cnf` com a do banco; em `Unknown server host 'mariadb'`, confira se os
-  dois containers estão na mesma rede do Compose.
+  `11.8.10-MariaDB-ubu2404`, em 2026-12-06). Em caso de `Access denied`,
+  compare a senha do `.my.cnf` com a do banco; em `Unknown server host
+  'mariadb'`, confira se os dois containers estão na mesma rede do Compose.
 
 - [ ] **Permissões do usuário `hermes`**
 
@@ -831,7 +863,9 @@ houver, como corrigir. Os resultados de referência são da validação de
   sudo stat -c '%a %U:%G %n' /etc/hermes/hermes-mariadb.conf /home/hermes/data/.my.cnf
   ```
 
-  Esperado: `600 hermes:hermes` nos dois. Corrija com
+  Esperado: `600 hermes:hermes` nos dois. O systemd lê o arquivo como `root`,
+  mas o `podman-compose` roda como `hermes` e também lê o `env_file` ao
+  recriar o container; se ficar `root:root`, corrija com
   `sudo chown hermes:hermes <arquivo>` e `sudo chmod 600 <arquivo>`.
 
 - [ ] **Formato do arquivo de variáveis**
@@ -923,39 +957,66 @@ segurança antes de mudanças importantes. Arquivos criados no host dentro dessa
 árvore ficam disponíveis pelo caminho correspondente em `/opt/data` no
 container.
 
-**Pendência futura:** implementar um backup reproduzível dos arquivos
-persistidos do container e do ambiente no host. Preservar, no mínimo:
+### Backup e restauração
 
-- `/home/hermes/workspace/` — projetos, inclusive alterações ainda não
-  commitadas;
-- `/home/hermes/config/` e `/home/hermes/container/` — configurações prontas
-  mantidas nessas pastas;
-- `/home/hermes/data/` — configuração e estado persistido do Hermes;
-- `/home/hermes/mariadb/` — dados do MariaDB; preferir um dump lógico
-  consistente (`mariadb-dump --single-transaction` executado no container
-  `hermes-mariadb`) em vez de copiar os arquivos com o servidor em execução;
-- `/etc/hermes/Containerfile` e `/etc/hermes/compose.yaml` — arquivos usados
-  para construir e iniciar o container.
+O procedimento completo — dois modos, comandos de criação, validação da
+restauração e reposição de credenciais — está em
+[`docs/backup-restore.md`](docs/backup-restore.md). Em resumo:
 
-Oferecer dois modos explícitos. No **backup seguro**, preservar os caminhos
-acima, mas ignorar as credenciais `/home/hermes/data/.codex/` e
-`/home/hermes/data/.gemini/` (equivalentes a `/opt/data/.codex/` e
-`/opt/data/.gemini/` dentro do container), além de excluir ou sanitizar
-`/home/hermes/data/config.yaml`, que pode conter o `GH_TOKEN` e outras chaves,
-e as senhas do banco em `/etc/hermes/hermes-mariadb.conf` e
-`/home/hermes/data/.my.cnf`.
-Também ignorar arquivos temporários descartáveis, como
-`/home/hermes/data/cache/scratch/`. O processo deve registrar que as
-credenciais precisarão ser configuradas novamente após a restauração, assim
-como os ajustes guardados só no `config.yaml`, como o fuso (`timezone`), se
-ele não estiver também no `compose.yaml` (veja “Fuso horário”).
+- **MariaDB sempre por dump lógico** (`mariadb-dump --single-transaction`),
+  nunca copiando `/home/hermes/mariadb` com o servidor em execução;
+- preservar `/home/hermes/data` (com as exclusões de
+  [`docs/backup-excludes.txt`](docs/backup-excludes.txt)), mais
+  `/etc/hermes/Containerfile`, `/etc/hermes/compose.yaml`,
+  `/etc/hermes/hermes-mariadb.conf` e `/etc/hermes/create-project-db.sh`;
+- `/home/hermes/workspace` pode estar vazio: os projetos em uso estão em
+  `/home/hermes/data` (veja “Onde ficam os projetos”);
+- **descartar o que é recriável**: storage do Podman
+  (`/home/hermes/.local/share/containers`, com as imagens), `data/installs`
+  (venv e código do próprio Hermes), `data/cache`, `data/.m2`, `data/.npm`,
+  `data/lsp`, `data/tools`, `data/home`, GraalVM/Maven e binários de
+  ferramentas;
+- **segredos ficam fora do repositório e do backup comum**: `.env`,
+  `config.yaml`, `auth.json`, `.my.cnf`, `hermes-mariadb.conf`, `.codex/` e
+  `.gemini/` (veja a seção seguinte).
 
-No **backup inseguro**, incluir também esses diretórios de credenciais e o
-`config.yaml` original para restaurar a autenticação e as configurações sem
-reconfiguração; avisar claramente que o arquivo contém segredos e protegê-lo
-com acesso restrito e armazenamento seguro. Em ambos os modos, definir como
-tratar outras credenciais que venham a ser adicionadas, restaurar permissões e
-validar a recuperação do ambiente.
+## Credenciais e segredos
+
+Nenhum valor de credencial é versionado neste repositório. Os arquivos com
+segredos vivem apenas no host e são recriados ou repostos manualmente numa
+instalação nova:
+
+| Arquivo | Conteúdo | Permissão |
+|---|---|---|
+| `/etc/hermes/hermes-mariadb.conf` | `MARIADB_ROOT_PASSWORD`, `MARIADB_DATABASE`, `MARIADB_USER`, `MARIADB_PASSWORD` | `600 hermes:hermes` |
+| `/home/hermes/data/.my.cnf` | senha do usuário `hermes` do banco | `600 hermes:hermes` |
+| `/home/hermes/data/.env` | chaves de provider (`NVIDIA_API_KEY`, `OPENROUTER_API_KEY`), `TELEGRAM_BOT_TOKEN`, `GITHUB_TOKEN`/`GH_TOKEN`, `XMPP_*`, `VEMBUSAO_*`, `API_SERVER_KEY` | `600` |
+| `/home/hermes/data/config.yaml` | token do GitHub e demais ajustes do Hermes | `640` |
+| `/home/hermes/data/auth.json`, `shared/nous_auth.json` | autenticação do provider Nous | `600` |
+| `/home/hermes/data/.codex/auth.json` | login do Codex CLI | `600` |
+| `/home/hermes/data/.gemini/antigravity-cli/antigravity-oauth-token` | login do `agy` | `600` |
+| `/home/hermes/data/<projeto>/.env` | credenciais do banco de cada projeto | `600` |
+
+**Ao reinstalar:**
+
+1. copie `Containerfile`, `compose.yaml` e `create-project-db.sh` para
+   `/etc/hermes` e recrie `hermes-mariadb.conf` com as senhas (é ele que
+   inicializa o banco na primeira subida);
+2. suba o Compose com `/home/hermes/mariadb` vazio para criar `hermes`/senhas;
+3. restaure o dump e recrie os usuários de projeto com
+   `create-project-db.sh` (ou `docs/backup-restore.md`);
+4. recrie `.my.cnf` com a senha de `MARIADB_PASSWORD`;
+5. reponha `.env`, `config.yaml` e `auth.json` a partir do cofre/backup
+   seguro, ou refaça o setup (`hermes gateway setup`, `hermes model`);
+6. refaça os logins das CLIs, se não recuperou os arquivos:
+   `codex login` e o login do `agy` (veja “Autenticação do Codex e do
+   Antigravity CLI”);
+7. confira permissões com `sudo stat -c '%a %U:%G %n' ...` e rode o
+   “Checklist de manutenção”.
+
+Regra prática: se um arquivo tem senha, token ou chave, ele fica fora do Git —
+o `.gitignore` da raiz bloqueia os padrões conhecidos (`*.env`, `.my.cnf`,
+`hermes-mariadb.conf`, `auth.json`, `secrets/`, artefatos `*.tar.zst`).
 
 ## Autenticação do Codex e do Antigravity CLI
 
