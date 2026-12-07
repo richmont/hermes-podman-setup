@@ -1,0 +1,7 @@
+# Modelo de /etc/hermes/hermes-mariadb.conf.
+# O install.sh gera este arquivo com senhas aleatórias se ele não existir.
+# Formato: NOME=valor, sem `export` e sem aspas.
+MARIADB_ROOT_PASSWORD=troque-por-uma-senha
+MARIADB_DATABASE=hermes
+MARIADB_USER=hermes
+MARIADB_PASSWORD=troque-por-outra-senha

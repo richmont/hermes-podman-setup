@@ -1,0 +1,43 @@
+# Serviços do Hermes. Instalado em /etc/hermes/compose.yaml
+# Variáveis opcionais vêm de /etc/hermes/compose.env (ou do ambiente).
+services:
+  mariadb:
+    image: docker.io/library/mariadb:11.8
+    container_name: hermes-mariadb
+    env_file:
+      - /etc/hermes/hermes-mariadb.conf
+    volumes:
+      - /home/hermes/mariadb:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+  hermes:
+    image: ${HERMES_IMAGE:-localhost/hermes-opencode:2}
+    container_name: hermes-agent
+    depends_on:
+      - mariadb
+
+    userns_mode: "keep-id:uid=10000,gid=10000"
+    user: "0:0"
+
+    volumes:
+      - /home/hermes/data:/opt/data
+      - /home/hermes/workspace:/workspace
+
+    environment:
+      HOME: /opt/data
+      HERMES_DASHBOARD: "1"
+      HERMES_DASHBOARD_HOST: "0.0.0.0"
+      HERMES_TIMEZONE: ${HERMES_TIMEZONE:-America/Belem}
+
+    ports:
+      - "127.0.0.1:${HERMES_DASHBOARD_PORT:-9119}:9119"
+
+    working_dir: /workspace
+    command: ["gateway", "run"]
+    restart: unless-stopped

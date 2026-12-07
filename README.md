@@ -7,6 +7,22 @@ A máquina host precisa ter o Podman e o `podman-compose` instalados. O containe
 gerenciamento devem ser executados nesse contexto, por exemplo com
 `sudo -u hermes podman ...`.
 
+## Instalação a partir de `deploy/`
+
+Os artefatos para subir só o Hermes (imagem, Compose, unit do systemd, criação
+de bancos) estão em [`deploy/`](deploy/README.md):
+
+```bash
+cd deploy
+sudo ./install.sh                    # instala e sobe
+sudo ./install.sh --import dump.sql.zst   # idem, importando um dump
+```
+
+O script cria o usuário `hermes`, gera as senhas do banco, constrói a imagem e
+habilita a unit. Credenciais do agente (`data/.env`, `config.yaml`) entram
+depois, do backup ou de `hermes setup`. Os repositórios de projeto não fazem
+parte desse pacote.
+
 ## Inicialização pelo systemd
 
 O serviço `hermes-compose` inicia o Compose no boot e o encerra ao parar o

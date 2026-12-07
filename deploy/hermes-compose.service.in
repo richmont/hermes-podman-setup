@@ -1,0 +1,29 @@
+# Gerado por install.sh em /etc/systemd/system/hermes-compose.service.
+# Placeholders substituídos: @USER@, @HOME@, @UID@, @COMPOSE@.
+[Unit]
+Description=Hermes Agent - Podman Compose Rootless
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+User=@USER@
+Group=@USER@
+
+Environment=HOME=@HOME@
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/etc/hermes/hermes-mariadb.conf
+EnvironmentFile=-/etc/hermes/compose.env
+
+WorkingDirectory=/etc/hermes
+ExecStart=@COMPOSE@ --in-pod=false -f /etc/hermes/compose.yaml up -d
+ExecStop=@COMPOSE@ --in-pod=false -f /etc/hermes/compose.yaml down
+
+TimeoutStartSec=180
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target
