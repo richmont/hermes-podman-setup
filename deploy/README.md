@@ -60,7 +60,9 @@ Variáveis aceitas: `HERMES_USER`, `HERMES_HOME`, `HERMES_ETC`, `HERMES_IMAGE`.
 ## Ajustes
 
 - **Imagem base**: `Containerfile` usa a tag `stable` (flutuante). Para
-  reproduzir uma instalação específica, fixe por digest.
+  reproduzir uma instalação específica, fixe por digest — sem isso, um build
+  futuro pode trazer outra versão do Hermes e mudar prompts, skills e schema
+  de estado.
 - **Fuso**: `HERMES_TIMEZONE` em `/etc/hermes/compose.env` (padrão
   `America/Belem`).
 - **Dashboard**: `HERMES_DASHBOARD_PORT` em `compose.env`; para desabilitar,

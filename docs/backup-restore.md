@@ -166,6 +166,11 @@ sudo -u hermes podman exec hermes-mariadb \
 `/home/hermes/mariadb` deve estar vazio nesta primeira subida: é quando o
 `hermes-mariadb.conf` cria o banco `hermes`, o usuário `hermes` e as senhas.
 
+> A base `hermes-agent:stable` é flutuante: o build no host novo pode gerar
+> uma versão diferente da original. Para fidelidade, fixe o `FROM` por digest
+> no `Containerfile` antes de construir (veja “Reprodutibilidade da imagem
+> base” no `README.md`).
+
 ### 4. Importar o banco
 
 ```bash

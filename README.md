@@ -166,6 +166,23 @@ USER hermes
 WORKDIR /workspace
 ```
 
+### Reprodutibilidade da imagem base
+
+O `Containerfile` parte de `docker.io/nousresearch/hermes-agent:stable`, uma
+tag **flutuante**: um build futuro pode trazer outra versão do Hermes
+(prompts, skills, schema de estado) sem nenhuma mudança neste repositório. Para
+uma reinstalação fiel, fixe a imagem por digest:
+
+```dockerfile
+FROM docker.io/nousresearch/hermes-agent@sha256:<digest>
+```
+
+Depois do pull, o digest em uso aparece em
+`podman inspect --format '{{index .RepoDigests 0}}' docker.io/nousresearch/hermes-agent:stable`.
+Sem o pin, confira a versão após reconstruir
+(`podman exec hermes-agent hermes --version`) e trate diferenças de
+comportamento como esperadas.
+
 O `compose.yaml`, também em `/etc/hermes`, contém a configuração de execução do
 container. A home `/home/hermes` no host foi criada para uso exclusivo do
 container, sem permissões adicionais, e contém:
