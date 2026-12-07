@@ -23,6 +23,12 @@ habilita a unit. Credenciais do agente (`data/.env`, `config.yaml`) entram
 depois, do backup ou de `hermes setup`. Os repositórios de projeto não fazem
 parte desse pacote.
 
+## Reinstalação do servidor
+
+Roteiro completo para reconstruir o VPS do zero — base Debian, Apache mantido,
+Cloudflare Tunnel/Prosody removidos, banco e projetos restaurados, e a camada
+de agente opcional (Hermes ou T3 Code): [`docs/fresh-server.md`](docs/fresh-server.md).
+
 ## Inicialização pelo systemd
 
 O serviço `hermes-compose` inicia o Compose no boot e o encerra ao parar o
